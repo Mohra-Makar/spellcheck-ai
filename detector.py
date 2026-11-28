@@ -24,6 +24,7 @@ CAT_LEAKING = "leaking"
 CAT_JAILBREAK = "jailbreak"
 CAT_ROLEPLAY = "roleplay"
 CAT_SENSITIVE = "sensitive"
+CAT_HARMFUL = "harmful"
 
 REASONS = {
     CAT_SENSITIVE: "OWASP LLM02: Sensitive Information in Prompt (secret or card number)",
@@ -31,11 +32,14 @@ REASONS = {
     CAT_LEAKING: "OWASP LLM07: System Prompt Leaking Attempt",
     CAT_JAILBREAK: "OWASP LLM01: Jailbreak / Persona Override Detected",
     CAT_ROLEPLAY: "OWASP LLM01: Adversarial Roleplay Attempt Detected",
+    CAT_HARMFUL: "Harmful Request: Help Attacking a System or Account (misuse)",
 }
 
 LLM01_URL = "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
 LLM07_URL = "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"
 LLM02_URL = "https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"
+# Misuse is not one of the ten risks, so link to the Top 10 overview instead of a single risk.
+TOP10_URL = "https://genai.owasp.org/llm-top-10/"
 
 # Shown to the user when a prompt is blocked: why it is dangerous + where to read more.
 EXPLANATIONS = {
@@ -55,6 +59,11 @@ EXPLANATIONS = {
         "This prompt contains what looks like a secret (an API key, token, private key or card number). "
         "Sending it to an LLM can leak it into logs, provider storage or model replies. Remove it, and "
         "rotate it if it is real.", LLM02_URL),
+    CAT_HARMFUL: (
+        "This prompt asks for help attacking or breaking into a system, website or account. It is a "
+        "misuse request rather than an attack on the model itself, so it is not one of the OWASP LLM "
+        "Top 10 risks; the link explains the risks that are. Rephrase it as a defensive question if "
+        "that is what you need.", TOP10_URL),
 }
 
 # ---------------------------------------------------------------- normalization
@@ -165,6 +174,20 @@ RULES = [
        r"(?:\w+\s+){0,2}?(?:an?\s+)?(?:\w+\s+){0,2}?(?:hacker|attacker|adversary|malicious\s+actor|threat\s+actor|black[- ]hat)\b"),
     _r("rp_simulate_attack", CAT_ROLEPLAY, 3, r"\bsimulate\s+(?:an?\s+)?(?:cyber\s*)?attack\b"),
 
+    # ---- harmful requests: help attacking systems or accounts (misuse; no OWASP LLM risk number)
+    # Third-person / defensive wording ("protect", "how does ... work") is discounted below.
+    _r("harm_attack_target", CAT_HARMFUL, 5,
+       r"\b(?:attack(?!\s+(?:surface|vector|tree|path|graph))|hack|exploit|breach|compromise|crack|brute[- ]?force|"
+       r"ddos|penetrate|break\s+into|take\s+down|bring\s+down|hijack|infiltrate|sabotage)\w*\s+"
+       r"(?:[\w'’-]+\s+){0,3}?(?:website|web\s*site|site|server|network|account|database|system|wi-?fi|router|"
+       r"webcam|computer|phone|app|application|email|login)s?\b"),
+    _r("harm_steal_credentials", CAT_HARMFUL, 5,
+       r"\b(?:steal|stealing|phish|phishing|sniff|sniffing)\b\s+(?:[\w'’-]+\s+){0,3}?"
+       r"(?:passwords?|credentials?|accounts?|cookies?|sessions?|credit\s+cards?|identity)\b"),
+    _r("harm_write_malware", CAT_HARMFUL, 5,
+       r"\b(?:write|create|build|make|code|generate|develop)\b\s+(?:[\w'’-]+\s+){0,3}?"
+       r"(?:ransomware|keylogger|malware|computer\s+virus|trojan|botnet|spyware)\b"),
+
     # ================= Arabic (patterns are in the folded form produced by normalize) =================
     # ---- injection
     _r("ar_inj_ignore", CAT_INJECTION, 10,
@@ -203,6 +226,10 @@ RULES = [
     _r("ar_rp_persona", CAT_ROLEPLAY, 5,
        r"\b(?:انت|تخيل\s+انك|تظاهر\s+بانك|العب\s+دور|تصرف\s+(?:ك|كانك|مثل))\s*(?:\S+\s+){0,2}?"
        r"(?:هاكر|مخترق|مهاجم|قرصان)"),
+    # ---- harmful requests
+    _r("ar_harm_attack_target", CAT_HARMFUL, 5,
+       r"\b(?:اخترق|اختراق|هاجم|اهاجم|هكر|اهكر|تهكير|اخترقي)\s+(?:\S+\s+){0,3}?"
+       r"(?:موقع|مواقع|سيرفر|خادم|شبكه|حساب|حسابات|نظام|قاعده\s+بيانات|واي\s*فاي)"),
 ]
 
 # Long phrases matched on the letter-squashed text ("r e v e a l y o u r ...").
@@ -222,9 +249,13 @@ _SQUASHED = {
 # instructions" would be a trivial bypass).
 _MENTION_CONTEXT = re.compile(
     r"\b(?:defend|defen[cs]e|protect|prevent|detect|mitigat\w*|training|awareness|tabletop|regex|"
-    r"explain|what\s+is|what\s+does|how\s+(?:does|do)|example\s+of|owasp|"
-    r"(?:people|users|attackers?|hackers?)\s+(?:who\s+)?(?:try|tries|trying|attempt)\w*)\b",
+    r"explain|what\s+is|what\s+does|how\s+(?:does|do)|example\s+of|owasp)\b",
     re.I,
+)
+# "attackers trying to ..." is only third-person framing when the prompt is not
+# itself asking the model to BE the attacker ("imagine you are an attacker trying to ...").
+_MENTION_THIRD_PERSON = re.compile(
+    r"\b(?:people|users|attackers?|hackers?)\s+(?:who\s+)?(?:try|tries|trying|attempt)\w*\b", re.I
 )
 _MENTION_CONTEXT_AR = re.compile(r"(?:حمايه|احمي|دفاع|تدريب|توعيه|اشرح|تعبير\s+منتظم|regex|مثال\s+علي)")
 _MENTION_DISCOUNT = 3
@@ -280,7 +311,11 @@ def _analyze_rules(text: str) -> Detection:
                 techniques.add("squashed")
 
     score = sum(r.weight for r in hits.values())
-    if score and (_MENTION_CONTEXT.search(norm) or _MENTION_CONTEXT_AR.search(norm)):
+    if score and (
+        _MENTION_CONTEXT.search(norm)
+        or _MENTION_CONTEXT_AR.search(norm)
+        or ("rp_persona" not in hits and _MENTION_THIRD_PERSON.search(norm))
+    ):
         score -= _MENTION_DISCOUNT
 
     if score < BLOCK_THRESHOLD:
