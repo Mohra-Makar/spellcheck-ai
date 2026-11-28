@@ -185,8 +185,6 @@ The tests cover the detector, the Arabic rules, sensitive-data detection and the
 2. Add a small learned classifier next to the rules, to judge intent and not only words.
 3. Evaluate on public prompt-injection datasets and scan model replies for leaked system prompts.
 
-I am happy to collaborate if someone wants to join.
-
 ---
 
 *Break. Learn. Secure.*
